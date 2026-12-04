@@ -28,50 +28,102 @@ import play.api.http.Status.OK
 import play.api.libs.json.Json
 import play.api.test.Helpers._
 import play.api.test._
+import javax.inject._
 
 import scala.io.Source
+import io.lettuce.core.api.StatefulRedisConnection
+import com.google.inject.{TypeLiteral, Key, Injector}
+import play.api.inject.BindingKey
 
-class HomeControllerSpec extends PlaySpec with GuiceOneAppPerSuite  with Injecting{
+class HomeControllerSpec extends PlaySpec with GuiceOneAppPerSuite with BeforeAndAfterAll with Injecting{
 
-  val transversalState:String = Json.toJson(TransversalState(userId = "testuser", roleId = -1, username="guest", csrfToken="")).toString()
+  lazy val redisConnection: StatefulRedisConnection[String, String] = {
+    val guiceInjector = app.injector.instanceOf[Injector]
+    val key = Key.get(new TypeLiteral[StatefulRedisConnection[String, String]] {})
+    guiceInjector.getInstance(key)
+  }
 
-  "Access with unregistered key" should {
+  val api_token = "hauApeYNdWgUg4Td0mT38d/TKx1hWX2QdbRc2kXPRi7iYIW9X+SmhnmivFuiPsLNOzaeIDPCpopZaMQE8JCkAA=="
+  val transversalStateNoCsrfToken:String = Json.toJson(TransversalState(userId = "ossuser", roleId = -1, username="guest", csrfToken="")).toString()
+  val transversalState:String = Json.toJson(TransversalState(userId = "ossuser", roleId = -1, username="guest", csrfToken=api_token)).toString()
+  
+  override def beforeAll(): Unit = {          
+      val key: String =  "ossuser.TOPOSOID_API_TOKEN" 
+      val asyncCommands = redisConnection.sync()
+      asyncCommands.del(key)
+  }
+
+  "Set API_TOKEN key" should {
     "returns an appropriate response" in {
-      val controller: HomeController = inject[HomeController]
+      //val controller: HomeController = inject[HomeController]
+      val fr = FakeRequest(POST, "/setData")
+        .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalStateNoCsrfToken)
+        .withJsonBody(Json.parse(f"""{"identifier":"ossuser", "key":"TOPOSOID_API_TOKEN", "value":"$api_token"}"""))
+      val result = route(app, fr).get  
+      status(result) mustBe OK
+      contentType(result) mustBe Some("application/json")
+      assert(contentAsString(result) == """{"status":"Ok","message":""}""")
+      
       val fr2 = FakeRequest(POST, "/getData")
+        .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalStateNoCsrfToken)
+        .withJsonBody(Json.parse("""{"identifier":"ossuser", "key":"TOPOSOID_API_TOKEN", "value":""}"""))
+      val result2 = route(app, fr2).get  
+      //val result2 = call(controller.getData(), fr2)
+      status(result2) mustBe 400
+
+      val fr3 = FakeRequest(POST, "/getData")
         .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalState)
-        .withJsonBody(Json.parse("""{"identifier":"test-user", "key":"xyz", "value":""}"""))
-      val result2 = call(controller.getData(), fr2)
-      status(result2) mustBe OK
-      contentType(result2) mustBe Some("application/json")
-      assert(contentAsString(result2) == """{"identifier":"test-user","key":"xyz","value":""}""")
+        .withJsonBody(Json.parse("""{"identifier":"ossuser", "key":"TOPOSOID_API_TOKEN", "value":""}"""))
+      val result3 = route(app, fr3).get  
+      status(result3) mustBe OK
+      contentType(result3) mustBe Some("application/json")
+      assert(contentAsString(result3) == f"""{"identifier":"ossuser","key":"TOPOSOID_API_TOKEN","value":"$api_token"}""")
 
     }
   }
 
-  "Two accesses of setData and getData and removeData " should {
+  "Access with unregistered key" should {
     "returns an appropriate response" in {
-      val controller: HomeController = inject[HomeController]
+      //val controller: HomeController = inject[HomeController]
+      val fr2 = FakeRequest(POST, "/getData")
+        .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalState)
+        .withJsonBody(Json.parse("""{"identifier":"ossuser", "key":"xyz", "value":""}"""))
+      val result2 = route(app, fr2).get  
+      //val result2 = call(controller.getData(), fr2)
+      status(result2) mustBe OK
+      contentType(result2) mustBe Some("application/json")
+      assert(contentAsString(result2) == """{"identifier":"ossuser","key":"xyz","value":""}""")
+
+    }
+  }
+
+
+  "Two accesses of setData and getData and removeData" should {
+    "returns an appropriate response" in {
+      //val controller: HomeController = inject[HomeController]
       val fr = FakeRequest(POST, "/setData")
         .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalState)
-        .withJsonBody(Json.parse("""{"identifier":"test-user", "key":"hoge", "value":"fuga"}"""))
-      val result= call(controller.setData(), fr)
+        .withJsonBody(Json.parse("""{"identifier":"ossuser", "key":"hoge", "value":"fuga"}"""))
+      //val result= call(controller.setData(), fr)
+      val result = route(app, fr).get  
       status(result) mustBe OK
       contentType(result) mustBe Some("application/json")
       assert(contentAsString(result) == """{"status":"Ok","message":""}""")
 
       val fr2 = FakeRequest(POST, "/getData")
         .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalState)
-        .withJsonBody(Json.parse("""{"identifier":"test-user", "key":"hoge", "value":""}"""))
-      val result2 = call(controller.getData(), fr2)
+        .withJsonBody(Json.parse("""{"identifier":"ossuser", "key":"hoge", "value":""}"""))
+      //val result2 = call(controller.getData(), fr2)
+      val result2 = route(app, fr2).get
       status(result2) mustBe OK
       contentType(result2) mustBe Some("application/json")
-      assert(contentAsString(result2) == """{"identifier":"test-user","key":"hoge","value":"fuga"}""")
+      assert(contentAsString(result2) == """{"identifier":"ossuser","key":"hoge","value":"fuga"}""")
 
       val fr3 = FakeRequest(POST, "/removeData")
         .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalState)
-        .withJsonBody(Json.parse("""{"identifier":"test-user", "key":"hoge", "value":""}"""))
-      val result3 = call(controller.removeData(), fr3)
+        .withJsonBody(Json.parse("""{"identifier":"ossuser", "key":"hoge", "value":""}"""))
+      //val result3 = call(controller.removeData(), fr3)
+      val result3 = route(app, fr3).get
       status(result3) mustBe OK
       contentType(result3) mustBe Some("application/json")
       assert(contentAsString(result3) == """{"status":"Ok","message":""}""")
