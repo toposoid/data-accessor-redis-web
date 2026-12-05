@@ -26,8 +26,11 @@ import io.lettuce.core.api.StatefulRedisConnection
 import scala.util.{Failure, Success, Try}
 import scala.util.control.NonFatal
 import com.ideal.linked.toposoid.common.security.RsaUtils
+import com.typesafe.scalalogging.LazyLogging
+import com.ideal.linked.toposoid.common.ToposoidUtils
 
-class HeaderCheckFilter @Inject() (implicit val mat: Materializer, ec: ExecutionContext, val redisConnection: StatefulRedisConnection[String, String]) extends Filter {
+
+class HeaderCheckFilter @Inject() (implicit val mat: Materializer, ec: ExecutionContext, val redisConnection: StatefulRedisConnection[String, String]) extends Filter with LazyLogging{
 
   override def apply(nextFilter: RequestHeader => Future[Result])(requestHeader: RequestHeader): Future[Result] = {
     requestHeader.headers.get(TRANSVERSAL_STATE.str) match {
@@ -48,6 +51,7 @@ class HeaderCheckFilter @Inject() (implicit val mat: Materializer, ec: Execution
                 if (decryptedToken.startsWith(transversalState.userId)) {
                   val token = decryptedToken.drop(transversalState.userId.length())
                   asyncCommands.set(key, token)
+                  logger.info(ToposoidUtils.formatMessageForLogger("Token generation and registration were successful.", transversalState.username))
                   true
                 } else {
                   false
@@ -60,9 +64,10 @@ class HeaderCheckFilter @Inject() (implicit val mat: Materializer, ec: Execution
                   Future.successful(Results.BadRequest("The API token is invalid."))
                 case Failure(NonFatal(e)) =>
                   // 通常のアプリケーション例外（復号エラーやRedis接続エラーなど）
+                  logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.username), e)
                   Future.successful(Results.BadRequest("Failed to process the API token."))
                 case Failure(e) =>
-                  // 致命的なエラー（OutOfMemoryErrorなど）は握りつぶさず再スローする
+                  logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.username), e)                  
                   throw e
               }                            
             }
