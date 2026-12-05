@@ -23,6 +23,9 @@ import com.ideal.linked.toposoid.common.TRANSVERSAL_STATE
 import com.ideal.linked.toposoid.common.TransversalState
 import play.api.libs.json.{Json, JsValue}
 import io.lettuce.core.api.StatefulRedisConnection
+import scala.util.{Failure, Success, Try}
+import scala.util.control.NonFatal
+import com.ideal.linked.toposoid.common.security.RsaUtils
 
 class HeaderCheckFilter @Inject() (implicit val mat: Materializer, ec: ExecutionContext, val redisConnection: StatefulRedisConnection[String, String]) extends Filter {
 
@@ -39,7 +42,30 @@ class HeaderCheckFilter @Inject() (implicit val mat: Materializer, ec: Execution
                 case _ => Future.successful(Results.BadRequest("The API token is invalid."))
               }                  
             }
-            case None => nextFilter(requestHeader)
+            case None => {                  
+              val validationResult: Try[Boolean] = Try {
+                val decryptedToken = RsaUtils.decrypt(transversalState.csrfToken)
+                if (decryptedToken.startsWith(transversalState.userId)) {
+                  val token = decryptedToken.drop(transversalState.userId.length())
+                  asyncCommands.set(key, token)
+                  true
+                } else {
+                  false
+                }
+              }
+              validationResult match {
+                case Success(true) =>
+                  nextFilter(requestHeader)
+                case Success(false) =>
+                  Future.successful(Results.BadRequest("The API token is invalid."))
+                case Failure(NonFatal(e)) =>
+                  // 通常のアプリケーション例外（復号エラーやRedis接続エラーなど）
+                  Future.successful(Results.BadRequest("Failed to process the API token."))
+                case Failure(e) =>
+                  // 致命的なエラー（OutOfMemoryErrorなど）は握りつぶさず再スローする
+                  throw e
+              }                            
+            }
           }              
         }
         case None => Future.successful(Results.BadRequest("TRANSVERSAL_STATE header is required"))
