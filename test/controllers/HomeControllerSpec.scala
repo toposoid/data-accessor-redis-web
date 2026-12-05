@@ -34,6 +34,7 @@ import scala.io.Source
 import io.lettuce.core.api.StatefulRedisConnection
 import com.google.inject.{TypeLiteral, Key, Injector}
 import play.api.inject.BindingKey
+import com.ideal.linked.toposoid.common.security.RsaUtils
 
 class HomeControllerSpec extends PlaySpec with GuiceOneAppPerSuite with BeforeAndAfterAll with Injecting{
 
@@ -43,10 +44,12 @@ class HomeControllerSpec extends PlaySpec with GuiceOneAppPerSuite with BeforeAn
     guiceInjector.getInstance(key)
   }
 
-  val api_token = "hauApeYNdWgUg4Td0mT38d/TKx1hWX2QdbRc2kXPRi7iYIW9X+SmhnmivFuiPsLNOzaeIDPCpopZaMQE8JCkAA=="
-  val transversalStateNoCsrfToken:String = Json.toJson(TransversalState(userId = "ossuser", roleId = -1, username="guest", csrfToken="")).toString()
-  val transversalState:String = Json.toJson(TransversalState(userId = "ossuser", roleId = -1, username="guest", csrfToken=api_token)).toString()
-  
+  val apiToken = "hauApeYNdWgUg4Td0mT38d/TKx1hWX2QdbRc2kXPRi7iYIW9X+SmhnmivFuiPsLNOzaeIDPCpopZaMQE8JCkAA=="  
+  val initialToken = RsaUtils.encrypt("ossuser"+apiToken) 
+  val transversalStateOnBadToken:String = Json.toJson(TransversalState(userId = "ossuser", roleId = -1, username="guest", csrfToken="xxxx")).toString()
+  val transversalStateOnInitialState:String = Json.toJson(TransversalState(userId = "ossuser", roleId = -1, username="guest", csrfToken=initialToken)).toString()
+  val transversalState:String = Json.toJson(TransversalState(userId = "ossuser", roleId = -1, username="guest", csrfToken=apiToken)).toString()
+
   override def beforeAll(): Unit = {          
       val key: String =  "ossuser.TOPOSOID_API_TOKEN" 
       val asyncCommands = redisConnection.sync()
@@ -56,16 +59,16 @@ class HomeControllerSpec extends PlaySpec with GuiceOneAppPerSuite with BeforeAn
   "Set API_TOKEN key" should {
     "returns an appropriate response" in {
       //val controller: HomeController = inject[HomeController]
-      val fr = FakeRequest(POST, "/setData")
-        .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalStateNoCsrfToken)
-        .withJsonBody(Json.parse(f"""{"identifier":"ossuser", "key":"TOPOSOID_API_TOKEN", "value":"$api_token"}"""))
+      val fr = FakeRequest(POST, "/getData")
+        .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalStateOnInitialState)
+        .withJsonBody(Json.parse(f"""{"identifier":"ossuser", "key":"TOPOSOID_API_TOKEN", "value":""}"""))
       val result = route(app, fr).get  
       status(result) mustBe OK
       contentType(result) mustBe Some("application/json")
-      assert(contentAsString(result) == """{"status":"Ok","message":""}""")
+      assert(contentAsString(result) == f"""{"identifier":"ossuser","key":"TOPOSOID_API_TOKEN","value":"$apiToken"}""")
       
       val fr2 = FakeRequest(POST, "/getData")
-        .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalStateNoCsrfToken)
+        .withHeaders("Content-type" -> "application/json", TRANSVERSAL_STATE.str -> transversalStateOnBadToken)
         .withJsonBody(Json.parse("""{"identifier":"ossuser", "key":"TOPOSOID_API_TOKEN", "value":""}"""))
       val result2 = route(app, fr2).get  
       //val result2 = call(controller.getData(), fr2)
@@ -77,7 +80,7 @@ class HomeControllerSpec extends PlaySpec with GuiceOneAppPerSuite with BeforeAn
       val result3 = route(app, fr3).get  
       status(result3) mustBe OK
       contentType(result3) mustBe Some("application/json")
-      assert(contentAsString(result3) == f"""{"identifier":"ossuser","key":"TOPOSOID_API_TOKEN","value":"$api_token"}""")
+      assert(contentAsString(result3) == f"""{"identifier":"ossuser","key":"TOPOSOID_API_TOKEN","value":"$apiToken"}""")
 
     }
   }
