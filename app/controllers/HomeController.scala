@@ -39,12 +39,12 @@ class HomeController @Inject()(val controllerComponents: ControllerComponents, v
       val json = request.body
       val keyValueStoreInfo:KeyValueStoreInfo = Json.parse(json.toString).as[KeyValueStoreInfo]
       val key:String = keyValueStoreInfo.identifier + "." + keyValueStoreInfo.key
-      logger.info(ToposoidUtils.formatMessageForLogger("key:" + key + " value:" + keyValueStoreInfo.value, transversalState.username))
+      logger.info(ToposoidUtils.formatMessageForLogger("key:" + key + " value:" + keyValueStoreInfo.value, transversalState.userId))
 
       val asyncCommands = redisConnection.sync()
       asyncCommands.set(key, keyValueStoreInfo.value)
 
-      logger.info(ToposoidUtils.formatMessageForLogger("Data registration to redis completed.", transversalState.username))
+      logger.info(ToposoidUtils.formatMessageForLogger("Data registration to redis completed.", transversalState.userId))
       Ok(Json.obj("status" -> "Ok", "message" -> ""))
 
       /*
@@ -53,13 +53,13 @@ class HomeController @Inject()(val controllerComponents: ControllerComponents, v
       for {
         _ <- asyncCommands.set(key, keyValueStoreInfo.value).asScala
       } yield {
-        logger.info(ToposoidUtils.formatMessageForLogger("Data registration to redis completed.", transversalState.username))
+        logger.info(ToposoidUtils.formatMessageForLogger("Data registration to redis completed.", transversalState.userId))
         Ok(Json.obj("status" ->"Ok", "message" -> ""))
       }
       */
     } catch {
       case e: Exception => {
-        logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.username), e)
+        logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.userId), e)
         //Future(BadRequest(Json.obj("status" -> "Error", "message" -> e.toString())))
         BadRequest(Json.obj("status" -> "Error", "message" -> e.toString()))
       }
@@ -77,11 +77,16 @@ class HomeController @Inject()(val controllerComponents: ControllerComponents, v
         case Some(x) => x
         case None => ""
       }
-      logger.info(ToposoidUtils.formatMessageForLogger("Getting data from redis completed.[key:" + key + " value:" + value + "]", transversalState.username))
+      if(key.contains("TOPOSOID_API_TOKEN")){
+        logger.info(ToposoidUtils.formatMessageForLogger("Getting data from redis completed.[key:" + key + "]", transversalState.userId))
+      }else{
+        logger.info(ToposoidUtils.formatMessageForLogger("Getting data from redis completed.[key:" + key + " value:" + value + "]", transversalState.userId))
+      }
+      
       Ok(Json.toJson(KeyValueStoreInfo(keyValueStoreInfo.identifier, keyValueStoreInfo.key, value))).as(JSON)
     } catch {
       case e: Exception => {
-        logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.username), e)
+        logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.userId), e)
         BadRequest(Json.obj("status" -> "Error", "message" -> e.toString()))
       }
     }
@@ -95,11 +100,11 @@ class HomeController @Inject()(val controllerComponents: ControllerComponents, v
       val key: String = keyValueStoreInfo.identifier + "." + keyValueStoreInfo.key
       val asyncCommands = redisConnection.sync()
       asyncCommands.del(key)
-      logger.info(ToposoidUtils.formatMessageForLogger("Removing data from redis completed.[key:" + key + "]", transversalState.username))
+      logger.info(ToposoidUtils.formatMessageForLogger("Removing data from redis completed.[key:" + key + "]", transversalState.userId))
       Ok(Json.obj("status" ->"Ok", "message" -> ""))
     } catch {
       case e: Exception => {
-        logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.username), e)
+        logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.userId), e)
         BadRequest(Json.obj("status" -> "Error", "message" -> e.toString()))
       }
     }
