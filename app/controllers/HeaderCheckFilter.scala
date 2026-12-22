@@ -51,7 +51,7 @@ class HeaderCheckFilter @Inject() (implicit val mat: Materializer, ec: Execution
                 if (decryptedToken.startsWith(transversalState.userId)) {
                   val token = decryptedToken.drop(transversalState.userId.length())
                   asyncCommands.set(key, token)
-                  logger.info(ToposoidUtils.formatMessageForLogger("Token generation and registration were successful.", transversalState.username))
+                  logger.info(ToposoidUtils.formatMessageForLogger("Token generation and registration were successful.", transversalState.userId))
                   true
                 } else {
                   false
@@ -64,10 +64,10 @@ class HeaderCheckFilter @Inject() (implicit val mat: Materializer, ec: Execution
                   Future.successful(Results.BadRequest("The API token is invalid."))
                 case Failure(NonFatal(e)) =>
                   // 通常のアプリケーション例外（復号エラーやRedis接続エラーなど）
-                  logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.username), e)
+                  logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.userId), e)
                   Future.successful(Results.BadRequest("Failed to process the API token."))
                 case Failure(e) =>
-                  logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.username), e)                  
+                  logger.error(ToposoidUtils.formatMessageForLogger(e.toString, transversalState.userId), e)                  
                   throw e
               }                            
             }
