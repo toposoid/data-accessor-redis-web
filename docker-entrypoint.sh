@@ -23,4 +23,4 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /app/data-acce
 openssl pkey -in /app/data-accessor-redis-web/target/universal/data-accessor-redis-web-0.7-SNAPSHOT/private_key.pem -pubout -out /tmp/share/public_key.pem
 chmod 777 /tmp/share/public_key.pem
 cd /app/data-accessor-redis-web/target/universal
-data-accessor-redis-web-0.7-SNAPSHOT/bin/data-accessor-redis-web
+data-accessor-redis-web-0.7/bin/data-accessor-redis-web
